@@ -12,6 +12,9 @@ export default function App() {
   const [pageNumber, setPageNumber] = useState(1);
   const [numPages, setNumPages] = useState(null);
 
+  const [textInput, setTextInput] = useState("");
+  const [directImage, setDirectImage] = useState("");
+
   const uploadPDF = async () => {
     const formData = new FormData();
     formData.append("file", file);
@@ -25,15 +28,28 @@ export default function App() {
     setImages(data.images);
   };
 
+  const generateImageFromText = async () => {
+    const res = await fetch("http://localhost:8000/generate-image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: textInput })
+    });
+    const data = await res.json();
+    setDirectImage(`http://localhost:8000${data.image}`);
+  };
+
   return (
     <div style={{ display: "flex", height: "100vh" }}>
+      {/* Left side: PDF upload and navigation */}
       <div style={{ flex: 1, overflow: "auto", padding: "10px" }}>
+        <h2>PDF to Image</h2>
         <input
           type="file"
           accept="application/pdf"
           onChange={(e) => setFile(e.target.files[0])}
         />
         <button onClick={uploadPDF}>Upload</button>
+
         {pdfUrl && (
           <Document
             file={pdfUrl}
@@ -55,6 +71,7 @@ export default function App() {
         )}
       </div>
 
+      {/* Right side: Images */}
       <div style={{ flex: 1, overflow: "auto", padding: "10px", background: "#f9f9f9" }}>
         {images.length > 0 && (
           <img
@@ -63,7 +80,27 @@ export default function App() {
             style={{ maxWidth: "100%" }}
           />
         )}
+
+        <hr />
+        <h2>Text to Image</h2>
+        <textarea
+          rows="4"
+          style={{ width: "100%" }}
+          placeholder="Enter description..."
+          value={textInput}
+          onChange={(e) => setTextInput(e.target.value)}
+        />
+        <button onClick={generateImageFromText}>Generate</button>
+
+        {directImage && (
+          <img
+            src={directImage}
+            alt="Generated from text"
+            style={{ maxWidth: "100%", marginTop: "10px" }}
+          />
+        )}
       </div>
     </div>
   );
 }
+
