@@ -1,6 +1,8 @@
 from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 import fitz  # PyMuPDF
 import os, uuid, requests
 from openai import OpenAI
@@ -16,6 +18,15 @@ client = OpenAI(api_key="YOUR_OPENAI_KEY")
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+# Enable CORS for frontend
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # You can restrict to your frontend domain later
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# === Helpers ===
 def extract_page_texts(pdf_path):
     doc = fitz.open(pdf_path)
     return [page.get_text().strip() for page in doc]
@@ -43,6 +54,7 @@ def generate_image(prompt, out_path):
     with open(out_path, "wb") as f:
         f.write(img_data)
 
+# === PDF to Image Endpoint ===
 @app.post("/upload-pdf")
 async def upload_pdf(file: UploadFile = File(...)):
     job_id = str(uuid.uuid4())
@@ -68,9 +80,26 @@ async def upload_pdf(file: UploadFile = File(...)):
         "images": image_paths
     }
 
+# === Direct Text to Image Endpoint ===
+class TextInput(BaseModel):
+    text: str
+
+@app.post("/generate-image")
+async def generate_from_text(data: TextInput):
+    job_id = str(uuid.uuid4())
+    prompt = generate_prompt(data.text)
+    img_path = os.path.join(STATIC_DIR, f"{job_id}.png")
+    generate_image(prompt, img_path)
+    return {
+        "job_id": job_id,
+        "image": f"/static/{job_id}.png",
+        "prompt_used": prompt
+    }
+
 @app.get("/download-pdf/{job_id}")
 def get_pdf(job_id: str):
     pdf_path = os.path.join(UPLOAD_DIR, f"{job_id}.pdf")
     if os.path.exists(pdf_path):
         return FileResponse(pdf_path, media_type="application/pdf")
     return {"error": "PDF not found"}
+
